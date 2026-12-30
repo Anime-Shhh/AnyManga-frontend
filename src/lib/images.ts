@@ -3,8 +3,8 @@ function remember(src: string, target: string) {
   resolved.set(src, target);
   while (resolved.size > 256) resolved.delete(resolved.keys().next().value!);
 }
-// Enable after verifying the deployed transport from Vercel's network.
-const optimizedDeliveryEnabled = false;
+// Verified provider fetches run on Vercel; keep this switch for controlled rollback.
+const optimizedDeliveryEnabled = true;
 function proxyVariant(src: string, optimize: boolean) {
   if (!src.startsWith("/api/manga/image?")) return src;
   const url = new URL(src, "https://anymanga.invalid");

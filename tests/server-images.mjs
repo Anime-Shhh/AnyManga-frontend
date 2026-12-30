@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import sharp from 'sharp';
+import { preferredImage, resolvedImage, fallbackImage } from '../src/lib/images.ts';
 import { allowedImageURL, publicImageIP, streamImage, openImage, maxImageBytes } from '../src/lib/server-images.ts';
 const target='https://cdn.readdetectiveconan.com/file/mangap/fixture/1.png';
 for(const u of ['http://cdn.readdetectiveconan.com/file/mangap/1.png','https://127.0.0.1/a','https://cdn.readdetectiveconan.com.evil.test/file/mangap/x','https://user@uploads.mangadex.org/x','https://uploads.mangadex.org:8443/x','https://www.mangaread.org/admin','https://temp.compsci88.com/secret','https://cdn.readdetectiveconan.com/file/mangap/../../admin'])assert.equal(allowedImageURL(u),undefined,u);
@@ -27,5 +28,11 @@ await assert.rejects(streamImage(target,signal(),false,async()=>response([png],{
 const giant=Buffer.from(png);giant.writeUInt32BE(100000,16);giant.writeUInt32BE(100000,20);await assert.rejects(streamImage(target,signal(),false,async()=>response([giant])),/dimensions/);
 const oversized=await streamImage(target,signal(),false,async()=>response([png,Buffer.alloc(maxImageBytes+1)]));await assert.rejects(new Response(oversized.body).arrayBuffer(),/size limit/);assert.equal((await oversized.finished).success,false);
 let releaseCancel;const cancelWait=new Promise(r=>{releaseCancel=r});const canceled=await streamImage(target,signal(),false,async()=>response((async function*(){yield png.subarray(0,32);await cancelWait;yield png.subarray(32)})()));const cancelReader=canceled.body.getReader();await cancelReader.read();await cancelReader.cancel();assert.equal((await canceled.finished).success,false);releaseCancel();
-const slots=[];for(let i=0;i<8;i++)slots.push(await streamImage(target,signal(),false,async()=>response([png])));await assert.rejects(streamImage(target,signal(),false,async()=>response([png])),/busy/);await Promise.all(slots.map(s=>s.body.cancel()));
+const slots=[];for(let i=0;i<8;i++)slots.push(await streamImage(target,signal(),false,async()=>response([png])));const queued=[];for(let i=0;i<32;i++)queued.push(streamImage(target,signal(),false,async()=>response([png])));await assert.rejects(streamImage(target,signal(),false,async()=>response([png])),/busy/);await Promise.all(slots.map(s=>s.body.cancel()));for(const pending of queued){const image=await pending;await image.body.cancel()}
 console.log('PASS pinned public DNS/TLS identity, host/path/redirect restrictions, MIME/dimensions/byte bounds, progressive raw delivery, WebP encoding, cancellation, concurrency and credential isolation');
+
+const proxy='/api/manga/image?'+new URLSearchParams({url:target});
+const preferred=preferredImage(proxy);assert.equal(new URL(preferred,'https://test.invalid').searchParams.get('delivery'),'vercel');assert.equal(new URL(preferred,'https://test.invalid').searchParams.get('format'),'webp');
+const raw=fallbackImage(proxy);assert.equal(new URL(raw,'https://test.invalid').searchParams.get('delivery'),'vercel');assert.equal(new URL(raw,'https://test.invalid').searchParams.has('format'),false);assert.equal(resolvedImage(proxy),raw);assert.equal(fallbackImage(proxy),undefined);
+const direct='https://www.mangaread.org/wp-content/uploads/fixture.jpg';assert.equal(preferredImage(direct),direct);assert.equal(fallbackImage(direct,proxy),preferred);assert.equal(fallbackImage(direct,proxy),raw);assert.equal(fallbackImage(direct,proxy),undefined);
+console.log('PASS one shared optimized resolver; bounded raw fallback stays on Vercel; verified direct source remains direct');

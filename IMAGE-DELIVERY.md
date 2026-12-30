@@ -33,7 +33,10 @@ took 8.35 seconds; the same provider image downloaded directly with the required
 server Referer in 0.47 seconds. Direct browser embedding with no-referrer failed.
 
 A local 1600-pixel WebP experiment produced 1,081,450 bytes, approximately 84%
-smaller, in 298 ms. Production timings vary; compare complete image load events,
+smaller, in 298 ms. The staged production Vercel endpoint returned that same 1,081,450-byte WebP
+in 1.87 seconds on a cache miss (authorization 106 ms, source headers 56 ms).
+Representative MangaDex, MangaRead and WeebCentral WebP requests also returned
+200. Production timings vary; compare complete image load events,
 not just naturalWidth becoming nonzero (which happens before the body finishes).
 
 ## Security and resources
@@ -48,7 +51,7 @@ set. Redirects never inherit browser authentication.
 
 Supported content is sniffed as PNG/JPEG/WebP/GIF, with dimensions read from a
 bounded 64 KiB header. Limits: 12 MiB source/output, 60 million pixels, eight active
-image streams per function instance, two active native encoders, bounded encoder
+image streams per function instance with at most 32 queued requests, two active native encoders, bounded encoder
 cache, 25-second source/encoding deadline, five-second authorization deadline.
 Backpressure and cancellation propagate to provider requests and encoders. The
 raw route streams immediately after header validation. WebP encoding can require

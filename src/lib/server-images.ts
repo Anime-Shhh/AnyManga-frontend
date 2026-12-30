@@ -88,16 +88,27 @@ export async function openImage(u: URL, signal: AbortSignal, redirects = 0, tran
   return response;
 }
 let activeImages = 0;
+const imageWaiters = new Set<() => void>();
+async function imagePermit(signal: AbortSignal) {
+ if (imageWaiters.size >= 32) throw new Error("Image delivery is busy");
+ while (activeImages >= 8) await new Promise<void>((resolve, reject) => {
+  const clean = () => { imageWaiters.delete(ready); signal.removeEventListener("abort", aborted); };
+  const ready = () => { clean(); resolve(); };
+  const aborted = () => { clean(); reject(signal.reason ?? new Error("Image cancelled")); };
+  signal.throwIfAborted(); imageWaiters.add(ready); signal.addEventListener("abort", aborted, { once: true });
+ });
+ signal.throwIfAborted(); activeImages++;
+ return () => { activeImages--; imageWaiters.values().next().value?.(); };
+}
 
 // `open` is injectable for offline transport tests; production always uses openImage.
 export async function streamImage(address: string, requestSignal: AbortSignal, optimize: boolean,
   open: typeof openImage = openImage) {
   const target = allowedImageURL(address);
   if (!target) throw new Error("Invalid image address");
-  if (activeImages >= 8) throw new Error("Image delivery is busy");
-  activeImages++;
   const cancel = new AbortController();
   const signal = AbortSignal.any([requestSignal, cancel.signal, AbortSignal.timeout(25_000)]);
+  const releaseImage = await imagePermit(signal);
   let response: IncomingMessage | undefined;
   let input: Readable | undefined;
   let source: Readable | undefined;
@@ -107,7 +118,7 @@ export async function streamImage(address: string, requestSignal: AbortSignal, o
   let bytes = 0; const started = performance.now();
   let finish!: (value: { success: boolean; bytes: number; duration: number }) => void;
   const finished = new Promise<{ success: boolean; bytes: number; duration: number }>(resolve => { finish = resolve; });
-  const cleanup = (success = false) => { if (released) return; released = true; activeImages--; releaseEncoding?.(); finish({ success, bytes, duration: performance.now() - started }); cancel.abort(); response?.destroy(); input?.destroy(); source?.destroy(); output?.destroy(); };
+  const cleanup = (success = false) => { if (released) return; released = true; releaseImage(); releaseEncoding?.(); finish({ success, bytes, duration: performance.now() - started }); cancel.abort(); response?.destroy(); input?.destroy(); source?.destroy(); output?.destroy(); };
   try {
     response = await open(target, signal);
     if (response.statusCode !== 200 || (response.headers["content-encoding"] && response.headers["content-encoding"] !== "identity")) throw new Error("Image provider unavailable");
