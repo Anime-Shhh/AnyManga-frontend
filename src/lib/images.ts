@@ -3,15 +3,20 @@ function remember(src: string, target: string) {
   resolved.set(src, target);
   while (resolved.size > 256) resolved.delete(resolved.keys().next().value!);
 }
-export function preferredImage(src: string) {
+// Enable after verifying the deployed transport from Vercel's network.
+const optimizedDeliveryEnabled = false;
+function proxyVariant(src: string, optimize: boolean) {
   if (!src.startsWith("/api/manga/image?")) return src;
   const url = new URL(src, "https://anymanga.invalid");
-  url.searchParams.set("format", "webp");
+  url.searchParams.set("delivery", "vercel");
+  if (optimize) url.searchParams.set("format", "webp"); else url.searchParams.delete("format");
   return url.pathname + url.search;
 }
+export function preferredImage(src: string) { return optimizedDeliveryEnabled ? proxyVariant(src, true) : src; }
+function originalImage(src: string) { return optimizedDeliveryEnabled ? proxyVariant(src, false) : src; }
 export function resolvedImage(src: string) { return resolved.get(src) ?? preferredImage(src); }
 export function fallbackImage(src: string, fallback?: string) {
-  const candidates = [...new Set([preferredImage(src), src, ...(fallback ? [preferredImage(fallback), fallback] : [])])];
+  const candidates = [...new Set([preferredImage(src), originalImage(src), ...(fallback ? [preferredImage(fallback), originalImage(fallback)] : [])])];
   const current = resolvedImage(src);
   const index = candidates.indexOf(current);
   const next = index >= 0 ? candidates[index + 1] : undefined;

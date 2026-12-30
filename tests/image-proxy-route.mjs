@@ -6,7 +6,7 @@ const calls=[];let status=429;
 const origin=createServer((req,res)=>{calls.push({method:req.method,url:req.url});if(req.method!=='HEAD'){res.writeHead(500);res.end('Image bytes must never be requested from PC');return}res.writeHead(status,{'retry-after':'17','x-anymanga-image-authorization':'allowed'});res.end()});
 origin.listen(18080,'127.0.0.1');await once(origin,'listening');
 try{
- const query=new URLSearchParams({url:'https://cdn.readdetectiveconan.com/file/mangap/fixture/1.png',format:'webp'});
+ const query=new URLSearchParams({url:'https://cdn.readdetectiveconan.com/file/mangap/fixture/1.png',format:'webp',delivery:'vercel'});
  for(const code of [429,401]){status=code;const r=await fetch(`${base}/api/manga/image?${query}`);assert.equal(r.status,code);if(code===429)assert.equal(r.headers.get('retry-after'),'17')}
  assert.equal(calls.length,2);assert(calls.every(r=>r.method==='HEAD'));
  for(const url of ['https://127.0.0.1/secret','https://www.mangaread.org/admin','https://cdn.readdetectiveconan.com.evil.test/file/mangap/1.png']){const r=await fetch(`${base}/api/manga/image?${new URLSearchParams({url})}`);assert.equal(r.status,400)}

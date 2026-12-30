@@ -51,7 +51,7 @@ async function forward(request: Request, context: { params: Promise<{ endpoint: 
     for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
   }
   try {
-    if (endpoint === "image") {
+    if (endpoint === "image" && target.searchParams.get("delivery") === "vercel") {
       const started = performance.now();
       // Only this small authenticated permission/rate-limit check reaches the PC.
       // Provider image bytes travel provider -> Vercel -> browser.
