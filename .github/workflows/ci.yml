@@ -16,6 +16,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run test:proxy
       - run: npm run build -- --webpack
       - name: Reader and image regressions
         env:
@@ -35,5 +36,6 @@ jobs:
           npm run test:images
           npm run test:controls
           npm run test:download
+          npm run test:proxy-route
           npm run test:manga
           npm run test:discovery

@@ -18,6 +18,7 @@ export default function ChapterReader({ manga, chapter, language = "en" }: { man
   const nearEnd = useRef<HTMLDivElement>(null);
   const [imageError, setImageError] = useState(false);
   const [imageGeneration, setImageGeneration] = useState(0);
+  const [firstPageReady, setFirstPageReady] = useState(false);
   const skipped = useRef<string[]>([]);
   const refreshed = useRef(false);
   async function imageFailed() {
@@ -102,18 +103,18 @@ export default function ChapterReader({ manga, chapter, language = "en" }: { man
           <div className="mx-auto max-w-3xl bg-black">
             {data.images.map((src, index) => (
               <div key={`${imageGeneration}-${index}-${src}`} ref={index === Math.max(0, data.images.length - 3) ? nearEnd : undefined}>
-              <MangaImage
+              {index === 0 || firstPageReady ? <MangaImage
                 src={src}
                 fallbackSrc={data.imageFallbacks?.[src]}
                 alt={`Page ${index + 1}`}
                 className="block h-auto w-full"
                 style={{ minHeight: "50vh" }}
-                onLoad={(event) => { event.currentTarget.style.minHeight = ""; syncScroll(); }}
+                onLoad={(event) => { event.currentTarget.style.minHeight = ""; if (index === 0) setFirstPageReady(true); syncScroll(); }}
                 onError={imageFailed}
                 loading={index === 0 ? "eager" : "lazy"}
                 fetchPriority={index === 0 ? "high" : "auto"}
                 decoding="async"
-              />
+              /> : <div aria-hidden style={{ minHeight: "50vh" }} />}
               </div>
             ))}
           </div>

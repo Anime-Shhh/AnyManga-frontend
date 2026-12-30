@@ -18,5 +18,16 @@ try{
  await page.goto(base+'/read/image-fixture/chapter-1');
  await page.getByRole('button',{name:'Try another source'}).waitFor();
  assert.equal(refreshes,1,'metadata refresh should be bounded to one attempt');
- console.log('PASS direct failure -> proxy fallback; fallback failure -> one metadata refresh -> source switch');
+ const priority=await browser.newPage();let releaseFirst,firstStarted=false,secondStarted=false;
+ const waiting=new Promise(resolve=>{releaseFirst=resolve});
+ await priority.route('**/api/manga/health',r=>r.fulfill({status:204}));
+ await priority.route('**/api/manga/chapterimages?**',r=>r.fulfill({json:{...fixture,images:['/priority-first.png','/priority-second.png'],imageFallbacks:{}}}));
+ await priority.route('**/priority-first.png',async r=>{firstStarted=true;await waiting;await r.fulfill({contentType:'image/png',body:png})});
+ await priority.route('**/priority-second.png',r=>{secondStarted=true;return r.fulfill({contentType:'image/png',body:png})});
+ await priority.goto(base+'/read/priority-fixture/chapter-1',{waitUntil:'domcontentloaded'});
+ for(let i=0;i<100&&!firstStarted;i++)await priority.waitForTimeout(20);
+ assert(firstStarted);assert.equal(secondStarted,false,'later images competed with the first page');
+ releaseFirst();await priority.getByAltText('Page 2',{exact:true}).waitFor();
+ await priority.waitForFunction(()=>document.querySelector('img[alt="Page 2"]')?.naturalWidth>0);assert(secondStarted);await priority.close();
+ console.log('PASS direct failure -> proxy fallback; fallback failure -> one metadata refresh -> source switch; first page completes before later images start');
 }finally{await browser.close()}
